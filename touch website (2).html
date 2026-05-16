@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>touch — softness in every thread.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --cream:       #FDFBF5;
+      --cream-mid:   #F5F0E8;
+      --sky:         #E8F1F5;
+      --sky-mid:     #D6E8F0;
+      --gray-text:   #4A4A4A;
+      --gray-light:  #9A9A9A;
+      --gray-border: #D8D5CF;
+      --white:       #FFFFFF;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', sans-serif; background-color: var(--cream); color: var(--gray-text); overflow-x: hidden; }
+
+    /* ─── Page routing ─── */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ─── Navbar ─── */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      background: rgba(253,251,245,0.88);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--gray-border); transition: box-shadow .3s;
+    }
+    nav.scrolled { box-shadow: 0 2px 24px rgba(0,0,0,.04); }
+    .nav-inner {
+      max-width: 1200px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem; height: 64px;
+    }
+    .logo { font-family: 'Cormorant Garamond', serif; font-weight: 300; font-size: 1.6rem; letter-spacing: .18em; color: var(--gray-text); text-decoration: none; cursor: pointer; }
+    .nav-links { display: flex; gap: 2.5rem; list-style: none; }
+    .nav-links > li { position: relative; }
+    .nav-links > li > a { font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--gray-light); text-decoration: none; transition: color .25s; cursor: pointer; }
+    .nav-links > li > a:hover { color: var(--gray-text); }
+    .dropdown { position: absolute; top: calc(100% + 14px); left: 50%; transform: translateX(-50%) translateY(-4px); background: var(--cream); border: 1px solid var(--gray-border); min-width: 160px; padding: .6rem 0; opacity: 0; visibility: hidden; transition: opacity .2s, transform .2s; z-index: 200; }
+    .nav-links > li:hover .dropdown { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+    .dropdown a { display: block; padding: .5rem 1.25rem; font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--gray-light); text-decoration: none; cursor: pointer; transition: color .2s, background .2s; }
+    .dropdown a:hover { color: var(--gray-text); background: var(--sky); }
+    .nav-icons { display: flex; gap: 1.25rem; align-items: center; }
+    .nav-icons button { background: none; border: none; cursor: pointer; color: var(--gray-text); padding: 4px; transition: opacity .2s; }
+    .nav-icons button:hover { opacity: .55; }
+
+    /* ─── Buttons ─── */
+    .btn-primary { display: inline-block; padding: .75rem 2.25rem; border: 1px solid var(--gray-text); color: var(--gray-text); background: transparent; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; cursor: pointer; transition: background .25s, color .25s; font-family: 'DM Sans', sans-serif; }
+    .btn-primary:hover { background: var(--gray-text); color: var(--white); }
+    .btn-secondary { display: inline-block; padding: .75rem 2.25rem; border: 1px solid var(--gray-border); color: var(--gray-light); background: transparent; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; cursor: pointer; transition: border-color .25s, color .25s; font-family: 'DM Sans', sans-serif; }
+    .btn-secondary:hover { border-color: var(--gray-text); color: var(--gray-text); }
+
+    /* ─── Shared section styles ─── */
+    .section-label { font-size: .7rem; letter-spacing: .22em; text-transform: uppercase; color: var(--gray-light); margin-bottom: 3.5rem; text-align: center; }
+    .page-header { padding: 8rem 2rem 4rem; background: linear-gradient(145deg, var(--sky) 0%, var(--cream) 70%); text-align: center; }
+    .page-header .eyebrow { font-size: .7rem; letter-spacing: .22em; text-transform: uppercase; color: var(--gray-light); margin-bottom: 1rem; }
+    .page-header h1 { font-family: 'Cormorant Garamond', serif; font-size: clamp(2.4rem, 5vw, 4rem); font-weight: 300; color: var(--gray-text); line-height: 1.15; }
+    .page-header h1 em { font-style: italic; color: #7A9BAA; }
+    .page-header p { margin-top: 1.25rem; max-width: 500px; margin-left: auto; margin-right: auto; font-size: .88rem; color: var(--gray-light); line-height: 1.8; }
+    .divider-line { width: 40px; height: 1px; background: var(--gray-border); margin: 1.5rem auto; }
+
+    /* ─── Hero ─── */
+    .hero { min-height: 100vh; background: linear-gradient(145deg, var(--sky) 0%, var(--cream) 55%, var(--cream-mid) 100%); display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; padding-top: 64px; }
+    .hero-blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .35; }
+    .blob-1 { width: 480px; height: 480px; top: -80px; left: -120px; background: var(--sky-mid); }
+    .blob-2 { width: 320px; height: 320px; bottom: 60px; right: -80px; background: var(--cream-mid); }
+    .hero-content { position: relative; text-align: center; max-width: 760px; padding: 4rem 2rem; animation: fadeUp .9s cubic-bezier(.22,1,.36,1) both; }
+    .hero-eyebrow { font-size: .72rem; letter-spacing: .22em; text-transform: uppercase; color: var(--gray-light); margin-bottom: 1.75rem; }
+    .hero-title { font-family: 'Cormorant Garamond', serif; font-weight: 300; font-size: clamp(3rem, 7vw, 5.5rem); line-height: 1.1; color: var(--gray-text); margin-bottom: 1.5rem; }
+    .hero-title em { font-style: italic; color: #7A9BAA; }
+    .hero-sub { font-size: .9rem; color: var(--gray-light); line-height: 1.8; max-width: 420px; margin: 0 auto 2.75rem; }
+    .hero-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
+    .scroll-hint { position: absolute; bottom: 2.5rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .5rem; color: var(--gray-light); font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; }
+    .scroll-line { width: 1px; height: 40px; background: var(--gray-border); }
+
+    /* ─── Product cards ─── */
+    .collections-grid { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+    .card { position: relative; overflow: hidden; cursor: pointer; background: var(--cream-mid); }
+    .card-overlay { position: absolute; inset: 0; background: linear-gradient(to top, rgba(253,251,245,.72) 0%, transparent 45%); opacity: 0; transition: opacity .4s; }
+    .card:hover .card-overlay { opacity: 1; }
+    .card-thumb { width: 100%; aspect-ratio: 3/4; transition: transform .7s cubic-bezier(.25,.46,.45,.94); display: flex; align-items: center; justify-content: center; }
+    .card:hover .card-thumb { transform: scale(1.04); }
+    .card-body { padding: 1.25rem 1.5rem 1.75rem; border-top: 1px solid var(--gray-border); }
+    .card-name { font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; font-weight: 400; color: var(--gray-text); margin-bottom: .35rem; }
+    .card-sub { font-size: .72rem; color: var(--gray-light); letter-spacing: .08em; text-transform: uppercase; margin-bottom: .75rem; }
+    .card-price { font-size: .88rem; color: var(--gray-text); }
+    .card-badge { display: inline-block; font-size: .65rem; letter-spacing: .12em; text-transform: uppercase; padding: .2rem .6rem; margin-bottom: .6rem; }
+    .badge-new { background: var(--sky); color: #5A8EA0; }
+    .badge-sale { background: #FDECEA; color: #B07070; }
+
+    /* ─── Philosophy ─── */
+    .philosophy { background: var(--sky); display: flex; align-items: center; justify-content: center; padding: 7rem 2rem; }
+    .philosophy-inner { max-width: 620px; text-align: center; }
+    .philosophy-quote { font-family: 'Cormorant Garamond', serif; font-size: clamp(1.6rem, 3.5vw, 2.4rem); font-weight: 300; font-style: italic; line-height: 1.5; color: var(--gray-text); margin-bottom: 2rem; }
+    .philosophy-attr { font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--gray-light); }
+
+    /* ─── <span data-i18n="why.label">Why touch</span> ─── */
+    .materials-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem; }
+    .mat-item { text-align: center; padding: 2.5rem 1.5rem; }
+    .mat-icon { width: 48px; height: 48px; margin: 0 auto 1.25rem; opacity: .5; }
+    .mat-title { font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; margin-bottom: .5rem; color: var(--gray-text); }
+    .mat-desc { font-size: .8rem; color: var(--gray-light); line-height: 1.7; }
+
+    /* ─── Info grid ─── */
+    .info-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 2px; max-width: 1100px; margin: 0 auto; }
+    .info-card { background: var(--white); padding: 2.5rem 2rem; border: 1px solid var(--gray-border); }
+    .info-card h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; font-weight: 400; margin-bottom: .75rem; color: var(--gray-text); }
+    .info-card p { font-size: .82rem; color: var(--gray-light); line-height: 1.8; }
+
+    /* ─── Prose ─── */
+    .prose-section { max-width: 720px; margin: 0 auto; padding: 5rem 2rem; }
+    .prose-section h2 { font-family: 'Cormorant Garamond', serif; font-size: 1.8rem; font-weight: 300; margin-bottom: 1.25rem; color: var(--gray-text); }
+    .prose-section p { font-size: .9rem; color: var(--gray-light); line-height: 1.9; margin-bottom: 1.5rem; }
+    .prose-highlight { font-family: 'Cormorant Garamond', serif; font-size: 1.3rem; font-style: italic; font-weight: 300; color: var(--gray-text); line-height: 1.6; border-left: 2px solid var(--sky-mid); padding-left: 1.5rem; margin: 2.5rem 0; }
+
+    /* ─── Sustainability pillars ─── */
+    .pillar-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; max-width: 1100px; margin: 0 auto; }
+    .pillar-card { padding: 3.5rem 3rem; }
+    .pillar-card:nth-child(odd) { background: var(--sky); }
+    .pillar-card:nth-child(even) { background: var(--cream-mid); }
+    .pillar-num { font-family: 'Cormorant Garamond', serif; font-size: 3rem; font-weight: 300; color: var(--gray-border); line-height: 1; margin-bottom: 1rem; }
+    .pillar-card h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.4rem; font-weight: 400; margin-bottom: .75rem; color: var(--gray-text); }
+    .pillar-card p { font-size: .84rem; color: var(--gray-light); line-height: 1.8; }
+
+    /* ─── Press ─── */
+    .press-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 2px; max-width: 900px; margin: 0 auto; }
+    .press-card { background: var(--white); padding: 2.5rem; border: 1px solid var(--gray-border); }
+    .press-pub { font-size: .68rem; letter-spacing: .2em; text-transform: uppercase; color: var(--gray-light); margin-bottom: .75rem; }
+    .press-quote { font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; font-style: italic; font-weight: 300; line-height: 1.55; color: var(--gray-text); }
+    .press-date { font-size: .75rem; color: var(--gray-light); margin-top: 1rem; }
+
+    /* ─── Size table ─── */
+    .size-table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; font-size: .84rem; }
+    .size-table th { text-align: left; padding: .75rem 1rem; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: var(--gray-light); border-bottom: 1px solid var(--gray-border); background: var(--cream-mid); }
+    .size-table td { padding: .75rem 1rem; border-bottom: 1px solid var(--gray-border); color: var(--gray-text); }
+    .size-table tr:last-child td { border-bottom: none; }
+    .size-table tr:hover td { background: var(--sky); }
+
+    /* ─── FAQ ─── */
+    .faq-item { border-bottom: 1px solid var(--gray-border); }
+    .faq-q { width: 100%; background: none; border: none; text-align: left; padding: 1.25rem 0; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: .88rem; color: var(--gray-text); display: flex; justify-content: space-between; align-items: center; }
+    .faq-q:hover { color: #5A8EA0; }
+    .faq-icon { font-size: 1.2rem; color: var(--gray-light); transition: transform .25s; }
+    .faq-item.open .faq-icon { transform: rotate(45deg); }
+    .faq-a { font-size: .84rem; color: var(--gray-light); line-height: 1.8; max-height: 0; overflow: hidden; transition: max-height .35s ease, padding .2s; }
+    .faq-item.open .faq-a { max-height: 300px; padding-bottom: 1.25rem; }
+
+    /* ─── Contact form ─── */
+    .form-group { margin-bottom: 1.5rem; }
+    .form-group label { display: block; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--gray-light); margin-bottom: .5rem; }
+    .form-group input, .form-group textarea, .form-group select { width: 100%; padding: .75rem 1rem; border: 1px solid var(--gray-border); background: var(--white); color: var(--gray-text); font-family: 'DM Sans', sans-serif; font-size: .88rem; outline: none; transition: border-color .2s; resize: none; }
+    .form-group input:focus, .form-group textarea:focus, .form-group select:focus { border-color: var(--sky-mid); }
+    .form-group textarea { height: 140px; }
+
+    /* ─── Lookbook ─── */
+    .lookbook-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 2px; max-width: 1100px; margin: 0 auto; }
+    .look-item { position: relative; overflow: hidden; cursor: pointer; }
+    .look-thumb { width: 100%; aspect-ratio: 4/5; transition: transform .7s cubic-bezier(.25,.46,.45,.94); display: flex; align-items: center; justify-content: center; }
+    .look-item:hover .look-thumb { transform: scale(1.05); }
+    .look-caption { padding: 1rem 1.25rem; border-top: 1px solid var(--gray-border); background: var(--cream); }
+    .look-caption p { font-size: .78rem; color: var(--gray-light); letter-spacing: .06em; }
+    .look-caption span { font-family: 'Cormorant Garamond', serif; font-size: 1rem; color: var(--gray-text); }
+
+    /* ─── Footer ─── */
+    footer { background: var(--cream-mid); border-top: 1px solid var(--gray-border); padding: 4rem 2rem 2.5rem; }
+    .footer-inner { max-width: 1100px; margin: 0 auto; }
+    .footer-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 2.5rem; margin-bottom: 3rem; padding-bottom: 3rem; border-bottom: 1px solid var(--gray-border); }
+    .footer-logo { font-family: 'Cormorant Garamond', serif; font-weight: 300; font-size: 1.5rem; letter-spacing: .16em; color: var(--gray-text); }
+    .footer-tagline { font-size: .78rem; color: var(--gray-light); margin-top: .4rem; }
+    .footer-links-col h4 { font-size: .68rem; letter-spacing: .2em; text-transform: uppercase; color: var(--gray-text); margin-bottom: 1rem; }
+    .footer-links-col ul { list-style: none; }
+    .footer-links-col li { margin-bottom: .55rem; }
+    .footer-links-col a { font-size: .82rem; color: var(--gray-light); text-decoration: none; transition: color .2s; cursor: pointer; }
+    .footer-links-col a:hover { color: var(--gray-text); }
+    .footer-bottom { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+    .footer-copy { font-size: .75rem; color: var(--gray-light); }
+    .social-links { display: flex; gap: 1.5rem; }
+    .social-links a { font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--gray-light); text-decoration: none; transition: color .2s; }
+    .social-links a:hover { color: var(--gray-text); }
+
+    /* ─── Toast ─── */
+    #toast { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--gray-text); color: var(--white); padding: .75rem 2rem; font-size: .8rem; letter-spacing: .08em; opacity: 0; transition: all .35s; z-index: 999; pointer-events: none; }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ─── Animations ─── */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* ─── Responsive ─── */
+    
+/* ─── Language Switcher ─── */
+.language-switcher {
+  border: 1px solid var(--gray-border);
+  background: rgba(255,255,255,0.75);
+  color: var(--gray-text);
+  padding: .45rem .75rem;
+  font-size: .72rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  outline: none;
+  cursor: pointer;
+  border-radius: 999px;
+  font-family: 'DM Sans', sans-serif;
+}
+html[dir="rtl"] body {
+  direction: rtl;
+}
+html[dir="rtl"] .nav-inner,
+html[dir="rtl"] .footer-top,
+html[dir="rtl"] .footer-bottom,
+html[dir="rtl"] .hero-actions {
+  flex-direction: row-reverse;
+}
+
+
+    @media (max-width: 768px) {
+      .collections-grid, .info-grid, .lookbook-grid, .press-grid, .materials-grid { grid-template-columns: 1fr; }
+      .pillar-row { grid-template-columns: 1fr; }
+      .footer-top { flex-direction: column; }
+      .nav-links { display: none; }
+      .contact-cols { grid-template-columns: 1fr !important; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══ NAVBAR ═══ -->
+<nav id="navbar">
+  <div class="nav-inner">
+    <span class="logo" onclick="go('home')">touch</span>
+    <ul class="nav-links">
+      <li>
+        <a onclick="go('new-arrivals')"> <span data-i18n="nav.shop">Shop</span> </a>
+        <div class="dropdown">
+          <a onclick="go('new-arrivals')">New Arrivals</a>
+          <a onclick="go('collections')"> <span data-i18n="nav.collections">Collections</span> </a>
+          <a onclick="go('sale')">Sale</a>
+          <a onclick="go('lookbook')">Lookbook</a>
+        </div>
+      </li>
+      <li><a onclick="go('collections')"> <span data-i18n="nav.collections">Collections</span> </a></li>
+      <li>
+        <a onclick="go('our-story')"> <span data-i18n="nav.about">About</span> </a>
+        <div class="dropdown">
+          <a onclick="go('our-story')"><span data-i18n="hero.story">Our Story</span></a>
+          <a onclick="go('sustainability')">Sustainability</a>
+          <a onclick="go('materials')">Materials</a>
+          <a onclick="go('press')">Press</a>
+        </div>
+      </li>
+    </ul>
+    
+<div class="nav-icons">
+      <select id="languageSwitcher" class="language-switcher" aria-label="Language Switcher">
+        <option value="en">EN</option>
+        <option value="id">ID</option>
+        <option value="fr">FR</option>
+        <option value="es">ES</option>
+        <option value="de">DE</option>
+        <option value="zh">中文</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+        <option value="ar">العربية</option>
+        <option value="pt">PT</option>
+      </select>
+
+      
+<div style="display:flex;align-items:center;gap:.75rem;position:relative;">
+  <input 
+    type="text" 
+    id="searchInput" 
+    placeholder="Search..." 
+    style="padding:.55rem .9rem;border:1px solid var(--gray-border);background:rgba(255,255,255,.92);font-size:.78rem;border-radius:999px;outline:none;width:0;opacity:0;pointer-events:none;transition:all .3s ease;position:absolute;right:40px;"
+  />
+  <button onclick="toggleSearch()" aria-label="Search">
+
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+      
+</button>
+</div>
+      <button onclick="toast('Cart is empty — start exploring!')" aria-label="Cart">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<!-- ════════════ PAGE: HOME ════════════ -->
+<div id="page-home" class="page active">
+  <section class="hero">
+    <div class="hero-blob blob-1"></div>
+    <div class="hero-blob blob-2"></div>
+    <div class="hero-content">
+      <p class="hero-eyebrow"><span data-i18n="hero.eyebrow">New Collection — Summer 2025</span></p>
+      <h1 class="hero-title"><span data-i18n="hero.title1">softness in</span><br/><em data-i18n="hero.title2">every thread.</em></h1>
+      <p class="hero-sub">Pakaian yang dirancang untuk momen tenang — dari bahan pilihan yang lembut di kulit dan lembut di mata.</p>
+      <div class="hero-actions">
+        <a class="btn-primary" onclick="go('new-arrivals')"><span data-i18n="hero.explore">Explore Collection</span></a>
+        <a class="btn-secondary" onclick="go('our-story')"><span data-i18n="hero.story">Our Story</span></a>
+      </div>
+    </div>
+    <div class="scroll-hint"><div class="scroll-line"></div><span>scroll</span></div>
+  </section>
+
+  <section style="background:var(--white);padding:7rem 2rem;">
+    <p class="section-label"><span data-i18n="featured.label">Featured Collection</span></p>
+    <div class="collections-grid">
+      <div class="card searchable-item" data-search="cloud shirt linen series" onclick="go('new-arrivals')">
+        <div class="card-thumb" style="background:linear-gradient(160deg,#E8F1F5,#D6E8F0);">
+          <svg width="80" height="80" viewBox="0 0 80 80" fill="none"><path d="M28 12 L16 28 L16 64 L64 64 L64 28 L52 12 L44 20 L40 16 L36 20 Z" stroke="#9ABECC" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/><circle cx="40" cy="38" r="8" stroke="#9ABECC" stroke-width="1.5" fill="none"/></svg>
+        </div>
+        <div class="card-overlay"></div>
+        <div class="card-body"><p class="card-sub">Linen Series</p><h3 class="card-name">Cloud Shirt</h3><p class="card-price">Rp 389.000</p></div>
+      </div>
+      <div class="card" onclick="go('collections')">
+        <div class="card-thumb" style="background:linear-gradient(160deg,#F5F0E8,#EDE6D6);">
+          <svg width="80" height="80" viewBox="0 0 80 80" fill="none"><path d="M24 16 L24 64 L56 64 L56 16 L44 10 L36 10 Z" stroke="#C4A882" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/><line x1="32" y1="28" x2="48" y2="28" stroke="#C4A882" stroke-width="1.2"/><line x1="32" y1="36" x2="48" y2="36" stroke="#C4A882" stroke-width="1.2"/></svg>
+        </div>
+        <div class="card-overlay"></div>
+        <div class="card-body"><p class="card-sub">Knit Series</p><h3 class="card-name">Mist Cardigan</h3><p class="card-price">Rp 520.000</p></div>
+      </div>
+      <div class="card searchable-item" data-search="cloud shirt linen series" onclick="go('new-arrivals')">
+        <div class="card-thumb" style="background:linear-gradient(160deg,#FDFBF5,#E8F1F5);">
+          <svg width="80" height="80" viewBox="0 0 80 80" fill="none"><path d="M20 24 Q20 16 40 16 Q60 16 60 24 L60 64 L20 64 Z" stroke="#A8B8C0" stroke-width="1.5" fill="rgba(255,255,255,0.4)"/><path d="M20 24 Q10 28 12 40" stroke="#A8B8C0" stroke-width="1.5" fill="none"/><path d="M60 24 Q70 28 68 40" stroke="#A8B8C0" stroke-width="1.5" fill="none"/></svg>
+        </div>
+        <div class="card-overlay"></div>
+        <div class="card-body"><p class="card-sub">Woven Series</p><h3 class="card-name">Dew Blouse</h3><p class="card-price">Rp 445.000</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="philosophy">
+    <div class="philosophy-inner">
+      <p class="section-label"><span data-i18n="philosophy.label">Our Philosophy</span></p>
+      <blockquote class="philosophy-quote">"We believe that what you wear should feel like a second skin — unhurried, unforced, and completely yours."</blockquote>
+      <div class="divider-line"></div>
+      <p class="philosophy-attr">— touch, 2024</p>
+    </div>
+  </div>
+
+  <section style="background:var(--cream);padding:7rem 2rem;">
+    <div style="max-width:1100px;margin:0 auto;">
+      <p class="section-label"><span data-i18n="why.label">Why touch</span></p>
+      <div class="materials-grid">
+        <div class="mat-item">
+          <svg class="mat-icon" viewBox="0 0 48 48" fill="none" stroke="#7A9BAA" stroke-width="1.2"><path d="M24 4 C12 4 8 16 8 24 C8 36 16 44 24 44 C32 44 40 36 40 24 C40 16 36 4 24 4Z"/><path d="M18 24 C18 18 21 12 24 8 C27 12 30 18 30 24"/></svg>
+          <h3 class="mat-title">Natural Fibers</h3>
+          <p class="mat-desc">Katun organik dan linen pilihan yang lembut, bernapas, dan ramah lingkungan untuk kenyamanan sepanjang hari.</p>
+        </div>
+        <div class="mat-item">
+          <svg class="mat-icon" viewBox="0 0 48 48" fill="none" stroke="#7A9BAA" stroke-width="1.2"><circle cx="24" cy="24" r="16"/><path d="M24 12 L24 24 L32 32"/><circle cx="24" cy="24" r="3" fill="#7A9BAA"/></svg>
+          <h3 class="mat-title">Timeless Cut</h3>
+          <p class="mat-desc">Siluet yang melampaui tren — dirancang untuk menemanimu bertahun-tahun, bukan hanya satu musim.</p>
+        </div>
+        <div class="mat-item">
+          <svg class="mat-icon" viewBox="0 0 48 48" fill="none" stroke="#7A9BAA" stroke-width="1.2"><path d="M8 36 Q16 20 24 32 Q32 44 40 16"/><circle cx="8" cy="36" r="2" fill="#7A9BAA"/><circle cx="24" cy="32" r="2" fill="#7A9BAA"/><circle cx="40" cy="16" r="2" fill="#7A9BAA"/></svg>
+          <h3 class="mat-title">Slow Fashion</h3>
+          <p class="mat-desc">Diproduksi dalam jumlah terbatas, secara etis, dengan memperhatikan setiap jahitan dan dampaknya terhadap bumi.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div><div class="footer-logo">touch</div><p class="footer-tagline">softness in every thread.</p></div>
+        <div class="footer-links-col"><h4> <span data-i18n="nav.shop">Shop</span> </h4><ul><li><a onclick="go('new-arrivals')">New Arrivals</a></li><li><a onclick="go('collections')"> <span data-i18n="nav.collections">Collections</span> </a></li><li><a onclick="go('sale')">Sale</a></li><li><a onclick="go('lookbook')">Lookbook</a></li></ul></div>
+        <div class="footer-links-col"><h4>Brand</h4><ul><li><a onclick="go('our-story')"><span data-i18n="hero.story">Our Story</span></a></li><li><a onclick="go('sustainability')">Sustainability</a></li><li><a onclick="go('materials')">Materials</a></li><li><a onclick="go('press')">Press</a></li></ul></div>
+        <div class="footer-links-col"><h4>Support</h4><ul><li><a onclick="go('size-guide')">Size Guide</a></li><li><a onclick="go('shipping')">Shipping &amp; Returns</a></li><li><a onclick="go('care')">Care Instructions</a></li><li><a onclick="go('contact')">Contact</a></li></ul></div>
+      </div>
+      <div class="footer-bottom"><p class="footer-copy">© 2025 touch. All rights reserved.</p><div class="social-links"><a href="https://www.instagram.com/faihuai1/" target="_blank">Instagram</a><a href="https://www.tiktok.com/https://www.tiktok.com/" target="_blank">TikTok</a><a href="https://id.pinterest.com/" target="_blank">Pinterest</a></div></div>
+    </div>
+  </footer>
+</div>
+
+<!-- ════════════ PAGE: NEW ARRIVALS ════════════ -->
+<div id="page-new-arrivals" class="page">
+  <div class="page-header">
+    <p class="eyebrow"> <span data-i18n="nav.shop">Shop</span> </p>
+    <h1>New <em>Arrivals</em></h1>
+    <p>Koleksi terbaru musim ini — setiap potongan dirancang untuk menemanimu dalam ketenangan sehari-hari.</p>
+  </div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div class="collections-grid">
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#E8F1F5,#D6E8F0);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M28 12 L16 28 L16 64 L64 64 L64 28 L52 12 L44 20 L40 16 L36 20 Z" stroke="#9ABECC" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/><circle cx="40" cy="38" r="8" stroke="#9ABECC" stroke-width="1.5" fill="none"/></svg></div><div class="card-overlay"></div><div class="card-body"><span class="card-badge badge-new">New</span><p class="card-sub">Linen Series</p><h3 class="card-name">Cloud Shirt</h3><p class="card-price">Rp 389.000</p></div></div>
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#F0EEF8,#E4E0F2);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><rect x="20" y="14" width="40" height="52" rx="2" stroke="#A8A0C4" stroke-width="1.5" fill="rgba(255,255,255,0.4)"/><line x1="30" y1="28" x2="50" y2="28" stroke="#A8A0C4" stroke-width="1.2"/><line x1="30" y1="38" x2="50" y2="38" stroke="#A8A0C4" stroke-width="1.2"/></svg></div><div class="card-overlay"></div><div class="card-body"><span class="card-badge badge-new">New</span><p class="card-sub">Woven Series</p><h3 class="card-name">Fog Trousers</h3><p class="card-price">Rp 465.000</p></div></div>
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#EDF5EE,#D8EDD9);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M20 24 Q20 16 40 16 Q60 16 60 24 L60 64 L20 64 Z" stroke="#8ABDA0" stroke-width="1.5" fill="rgba(255,255,255,0.4)"/><path d="M20 24 Q10 28 12 40" stroke="#8ABDA0" stroke-width="1.5" fill="none"/><path d="M60 24 Q70 28 68 40" stroke="#8ABDA0" stroke-width="1.5" fill="none"/></svg></div><div class="card-overlay"></div><div class="card-body"><span class="card-badge badge-new">New</span><p class="card-sub">Linen Series</p><h3 class="card-name">Dew Blouse</h3><p class="card-price">Rp 445.000</p></div></div>
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#FBF0E8,#F5E4D4);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M20 28 L14 44 L14 64 L66 64 L66 44 L60 28 L46 16 L34 16 Z" stroke="#C4A882" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/></svg></div><div class="card-overlay"></div><div class="card-body"><p class="card-sub">Knit Series</p><h3 class="card-name">Amber Vest</h3><p class="card-price">Rp 340.000</p></div></div>
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#F5F0E8,#EDE6D6);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M24 16 L24 64 L56 64 L56 16 L44 10 L36 10 Z" stroke="#C4A882" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/><line x1="32" y1="28" x2="48" y2="28" stroke="#C4A882" stroke-width="1.2"/></svg></div><div class="card-overlay"></div><div class="card-body"><p class="card-sub">Knit Series</p><h3 class="card-name">Mist Cardigan</h3><p class="card-price">Rp 520.000</p></div></div>
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#E8F1F5,#FDFBF5);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><ellipse cx="40" cy="42" rx="18" ry="22" stroke="#9ABECC" stroke-width="1.5" fill="rgba(255,255,255,0.4)"/><path d="M28 30 Q40 20 52 30" stroke="#9ABECC" stroke-width="1.5" fill="none"/></svg></div><div class="card-overlay"></div><div class="card-body"><span class="card-badge badge-new">New</span><p class="card-sub">Woven Series</p><h3 class="card-name">Pearl Skirt</h3><p class="card-price">Rp 398.000</p></div></div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: COLLECTIONS ════════════ -->
+<div id="page-collections" class="page">
+  <div class="page-header">
+    <p class="eyebrow"> <span data-i18n="nav.shop">Shop</span> </p>
+    <h1>Our <em> <span data-i18n="nav.collections">Collections</span> </em></h1>
+    <p>Tiga seri utama yang masing-masing menceritakan cerita tekstur dan kedamaian yang berbeda.</p>
+  </div>
+  <section style="background:var(--sky);padding:5rem 2rem;">
+    <div style="max-width:1100px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;">
+      <div style="background:var(--white);padding:3rem 2.5rem;cursor:pointer;" onclick="go('new-arrivals')"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:1rem;">Series 01</p><h2 style="font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:300;margin-bottom:1rem;color:var(--gray-text);">Linen</h2><p style="font-size:.84rem;color:var(--gray-light);line-height:1.8;margin-bottom:1.5rem;">Ringan, bernapas, dan jujur. Linen kami berasal dari perkebunan bersertifikat organik di Eropa Barat.</p><span class="btn-secondary" style="font-size:.72rem;">Explore →</span></div>
+      <div style="background:var(--cream-mid);padding:3rem 2.5rem;cursor:pointer;" onclick="go('new-arrivals')"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:1rem;">Series 02</p><h2 style="font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:300;margin-bottom:1rem;color:var(--gray-text);">Knit</h2><p style="font-size:.84rem;color:var(--gray-light);line-height:1.8;margin-bottom:1.5rem;">Hangat tanpa berat. Setiap benang dipilih untuk memberikan kelembutan yang terasa seperti pelukan.</p><span class="btn-secondary" style="font-size:.72rem;">Explore →</span></div>
+      <div style="background:var(--white);padding:3rem 2.5rem;cursor:pointer;" onclick="go('new-arrivals')"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:1rem;">Series 03</p><h2 style="font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:300;margin-bottom:1rem;color:var(--gray-text);">Woven</h2><p style="font-size:.84rem;color:var(--gray-light);line-height:1.8;margin-bottom:1.5rem;">Ditenun tangan oleh pengrajin lokal. Setiap helai menyimpan cerita dan keahlian yang tak tergantikan.</p><span class="btn-secondary" style="font-size:.72rem;">Explore →</span></div>
+    </div>
+  </section>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <p class="section-label">All Pieces</p>
+    <div class="collections-grid">
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#E8F1F5,#D6E8F0);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M28 12 L16 28 L16 64 L64 64 L64 28 L52 12 L44 20 L40 16 L36 20 Z" stroke="#9ABECC" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/></svg></div><div class="card-overlay"></div><div class="card-body"><p class="card-sub">Linen</p><h3 class="card-name">Cloud Shirt</h3><p class="card-price">Rp 389.000</p></div></div>
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#F5F0E8,#EDE6D6);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M24 16 L24 64 L56 64 L56 16 L44 10 L36 10 Z" stroke="#C4A882" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/></svg></div><div class="card-overlay"></div><div class="card-body"><p class="card-sub">Knit</p><h3 class="card-name">Mist Cardigan</h3><p class="card-price">Rp 520.000</p></div></div>
+      <div class="card" onclick="toast('Added to wishlist ♡')"><div class="card-thumb" style="background:linear-gradient(160deg,#FDFBF5,#E8F1F5);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M20 24 Q20 16 40 16 Q60 16 60 24 L60 64 L20 64 Z" stroke="#A8B8C0" stroke-width="1.5" fill="rgba(255,255,255,0.4)"/></svg></div><div class="card-overlay"></div><div class="card-body"><p class="card-sub">Woven</p><h3 class="card-name">Dew Blouse</h3><p class="card-price">Rp 445.000</p></div></div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: SALE ════════════ -->
+<div id="page-sale" class="page">
+  <div class="page-header" style="background:linear-gradient(145deg,#FDECEA 0%,var(--cream) 70%);">
+    <p class="eyebrow"> <span data-i18n="nav.shop">Shop</span> </p>
+    <h1>End-of-Season <em>Sale</em></h1>
+    <p>Potongan harga hingga 40% untuk koleksi pilihan — jumlah terbatas.</p>
+  </div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div class="collections-grid">
+      <div class="card" onclick="toast('Added to cart!')"><div class="card-thumb" style="background:linear-gradient(160deg,#F5F0E8,#EDE6D6);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M24 16 L24 64 L56 64 L56 16 L44 10 L36 10 Z" stroke="#C4A882" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/></svg></div><div class="card-overlay"></div><div class="card-body"><span class="card-badge badge-sale">−30%</span><p class="card-sub">Knit Series</p><h3 class="card-name">Mist Cardigan</h3><p class="card-price"><s style="color:var(--gray-light);font-size:.8rem;">Rp 520.000</s> &nbsp;Rp 364.000</p></div></div>
+      <div class="card" onclick="toast('Added to cart!')"><div class="card-thumb" style="background:linear-gradient(160deg,#EDF5EE,#D8EDD9);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><ellipse cx="40" cy="44" rx="16" ry="20" stroke="#8ABDA0" stroke-width="1.5" fill="rgba(255,255,255,0.4)"/></svg></div><div class="card-overlay"></div><div class="card-body"><span class="card-badge badge-sale">−40%</span><p class="card-sub">Woven Series</p><h3 class="card-name">Sage Wrap Skirt</h3><p class="card-price"><s style="color:var(--gray-light);font-size:.8rem;">Rp 480.000</s> &nbsp;Rp 288.000</p></div></div>
+      <div class="card" onclick="toast('Added to cart!')"><div class="card-thumb" style="background:linear-gradient(160deg,#FBF0E8,#F5E4D4);"><svg width="70" height="70" viewBox="0 0 80 80" fill="none"><path d="M20 28 L14 44 L14 64 L66 64 L66 44 L60 28 L46 16 L34 16 Z" stroke="#C4A882" stroke-width="1.5" fill="rgba(255,255,255,0.4)" stroke-linejoin="round"/></svg></div><div class="card-overlay"></div><div class="card-body"><span class="card-badge badge-sale">−25%</span><p class="card-sub">Knit Series</p><h3 class="card-name">Amber Vest</h3><p class="card-price"><s style="color:var(--gray-light);font-size:.8rem;">Rp 340.000</s> &nbsp;Rp 255.000</p></div></div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: LOOKBOOK ════════════ -->
+<div id="page-lookbook" class="page">
+  <div class="page-header">
+    <p class="eyebrow"> <span data-i18n="nav.shop">Shop</span> </p>
+    <h1>Lookbook <em>Summer '25</em></h1>
+    <p>Momen-momen tenang yang menginspirasi cara berpakaian.</p>
+  </div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div class="lookbook-grid">
+      <div class="look-item"><div class="look-thumb" style="background:linear-gradient(175deg,#E8F1F5,#D6E8F0);"><svg width="60" height="60" viewBox="0 0 80 80" fill="none"><path d="M28 12 L16 28 L16 64 L64 64 L64 28 L52 12 L44 20 L40 16 L36 20 Z" stroke="#9ABECC" stroke-width="1.5" fill="rgba(255,255,255,0.3)" stroke-linejoin="round"/></svg></div><div class="look-caption"><p>Look 01 — Early Morning</p><span>Cloud Shirt + Fog Trousers</span></div></div>
+      <div class="look-item"><div class="look-thumb" style="background:linear-gradient(175deg,#F5F0E8,#EDE6D6);"><svg width="60" height="60" viewBox="0 0 80 80" fill="none"><path d="M24 16 L24 64 L56 64 L56 16 L44 10 L36 10 Z" stroke="#C4A882" stroke-width="1.5" fill="rgba(255,255,255,0.3)" stroke-linejoin="round"/></svg></div><div class="look-caption"><p>Look 02 — Weekend Slow</p><span>Mist Cardigan + Pearl Skirt</span></div></div>
+      <div class="look-item"><div class="look-thumb" style="background:linear-gradient(175deg,#EDF5EE,#D8EDD9);"><svg width="60" height="60" viewBox="0 0 80 80" fill="none"><path d="M20 24 Q20 16 40 16 Q60 16 60 24 L60 64 L20 64 Z" stroke="#8ABDA0" stroke-width="1.5" fill="rgba(255,255,255,0.3)"/></svg></div><div class="look-caption"><p>Look 03 — Garden Hour</p><span>Dew Blouse + Sage Wrap Skirt</span></div></div>
+      <div class="look-item"><div class="look-thumb" style="background:linear-gradient(175deg,#F0EEF8,#E4E0F2);"><svg width="60" height="60" viewBox="0 0 80 80" fill="none"><rect x="20" y="14" width="40" height="52" rx="2" stroke="#A8A0C4" stroke-width="1.5" fill="rgba(255,255,255,0.3)"/></svg></div><div class="look-caption"><p>Look 04 — Afternoon Drift</p><span>Amber Vest + Fog Trousers</span></div></div>
+      <div class="look-item"><div class="look-thumb" style="background:linear-gradient(175deg,#FBF0E8,#F5E4D4);"><svg width="60" height="60" viewBox="0 0 80 80" fill="none"><ellipse cx="40" cy="42" rx="18" ry="22" stroke="#C4A882" stroke-width="1.5" fill="rgba(255,255,255,0.3)"/></svg></div><div class="look-caption"><p>Look 05 — Golden Hour</p><span>Pearl Skirt + Cloud Shirt</span></div></div>
+      <div class="look-item"><div class="look-thumb" style="background:linear-gradient(175deg,#E8F1F5,#FDFBF5);"><svg width="60" height="60" viewBox="0 0 80 80" fill="none"><path d="M28 12 L16 28 L16 64 L64 64 L64 28 L52 12 L44 20 L40 16 L36 20 Z" stroke="#9ABECC" stroke-width="1" fill="rgba(255,255,255,0.2)" stroke-linejoin="round"/><circle cx="40" cy="38" r="8" stroke="#9ABECC" stroke-width="1"/></svg></div><div class="look-caption"><p>Look 06 — Evening Calm</p><span>Dew Blouse + Mist Cardigan</span></div></div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: OUR STORY ════════════ -->
+<div id="page-our-story" class="page">
+  <div class="page-header"><p class="eyebrow">Brand</p><h1>Our <em>Story</em></h1></div>
+  <section style="background:var(--white);padding:0;">
+    <div class="prose-section">
+      <h2>Sebuah brand yang lahir dari ketenangan</h2>
+      <p>touch dimulai pada 2024, dari sebuah pertanyaan sederhana: mengapa sulit menemukan pakaian yang terasa benar-benar nyaman — bukan hanya di badan, tapi juga di pikiran?</p>
+      <div class="prose-highlight">"Kami percaya pakaian bukan sekadar penutup tubuh. Ia adalah cara kita berdialog dengan diri sendiri setiap pagi."</div>
+      <p>Kami adalah tim kecil yang percaya pada kualitas di atas kuantitas. Setiap koleksi dirilis dalam edisi terbatas, dirancang dengan tangan, dan diproduksi secara etis bersama pengrajin lokal yang berbagi nilai yang sama dengan kami.</p>
+      <h2 style="margin-top:3rem;">Mengapa "touch"?</h2>
+      <p>Nama kami mencerminkan hal yang paling penting bagi kami: sentuhan. Sentuhan bahan di kulit, sentuhan cahaya pagi yang lembut, sentuhan kenyamanan yang kamu rasakan ketika semuanya terasa pas.</p>
+      <p>Kami tidak membuat pakaian untuk semua orang. Kami membuat pakaian untuk kamu — yang menghargai ketenangan, kesederhanaan, dan hal-hal yang bertahan lama.</p>
+    </div>
+  </section>
+  <section style="background:var(--sky);padding:5rem 2rem;">
+    <div class="info-grid">
+      <div class="info-card"><h3>2024</h3><p>Tahun touch berdiri, dimulai dari workshop kecil di Beng dengan satu koleksi perdana — 12 pieces yang habis terjual dalam 48 jam.</p></div>
+      <div class="info-card"><h3>Handcrafted</h3><p>Setiap potongan dirancang dan dikerjakan oleh tangan — dari pengrajin lokal yang bekerja dengan standar dan perhatian tertinggi.</p></div>
+      <div class="info-card"><h3>Limited Edition</h3><p>Kami tidak memproduksi massal. Setiap seri dirilis dalam jumlah terbatas agar setiap piece tetap istimewa dan bermakna.</p></div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: SUSTAINABILITY ════════════ -->
+<div id="page-sustainability" class="page">
+  <div class="page-header"><p class="eyebrow">Brand</p><h1>Sustainability</h1><p>Komitmen kami terhadap bumi sama kuatnya dengan komitmen kami terhadap kualitas.</p></div>
+  <section style="padding:5rem 2rem;background:var(--white);">
+    <div style="max-width:1100px;margin:0 auto;">
+      <div class="pillar-row">
+        <div class="pillar-card"><div class="pillar-num">01</div><h3>Bahan Organik Bersertifikat</h3><p>Seluruh kain yang kami gunakan berasal dari sumber yang bersertifikat GOTS. Bebas pestisida, bebas bahan kimia berbahaya.</p></div>
+        <div class="pillar-card"><div class="pillar-num">02</div><h3>Produksi Lokal & Etis</h3><p>Kami bermitra dengan pengrajin lokal di Bandung dan Jogjakarta. Setiap pengrajin mendapatkan upah yang layak dan bekerja dalam kondisi yang aman.</p></div>
+      </div>
+      <div class="pillar-row" style="margin-top:2px;">
+        <div class="pillar-card"><div class="pillar-num">03</div><h3>Kemasan Zero Waste</h3><p>Semua kemasan touch terbuat dari kertas daur ulang dan bisa dikompos. Tidak ada plastik sekali pakai dalam rantai distribusi kami.</p></div>
+        <div class="pillar-card"><div class="pillar-num">04</div><h3>Program Daur Ulang Garmen</h3><p>Kirimkan kembali produk touch lamamu kepada kami. Kami akan mendaur ulangnya atau menyumbangkannya ke komunitas yang membutuhkan.</p></div>
+      </div>
+    </div>
+  </section>
+  <section style="background:var(--sky);padding:5rem 2rem;text-align:center;">
+    <p class="section-label">Our Progress</p>
+    <div style="max-width:800px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;">
+      <div><p style="font-family:'Cormorant Garamond',serif;font-size:3rem;font-weight:300;color:var(--gray-text);">100%</p><p style="font-size:.8rem;color:var(--gray-light);">Bahan organik bersertifikat</p></div>
+      <div><p style="font-family:'Cormorant Garamond',serif;font-size:3rem;font-weight:300;color:var(--gray-text);">0</p><p style="font-size:.8rem;color:var(--gray-light);">Plastik dalam kemasan kami</p></div>
+      <div><p style="font-family:'Cormorant Garamond',serif;font-size:3rem;font-weight:300;color:var(--gray-text);">47+</p><p style="font-size:.8rem;color:var(--gray-light);">Pengrajin lokal bermitra</p></div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: MATERIALS ════════════ -->
+<div id="page-materials" class="page">
+  <div class="page-header"><p class="eyebrow">Brand</p><h1>Our <em>Materials</em></h1><p>Setiap bahan yang kami pilih melewati proses seleksi ketat — untuk memastikan ia baik bagi kulitmu dan bumi.</p></div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div class="info-grid">
+      <div class="info-card"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.75rem;">Bahan 01</p><h3>Linen Organik</h3><p>Berasal dari serat rami Eropa yang ditanam tanpa irigasi berlebih. Semakin sering dicuci, semakin lembut rasanya.</p></div>
+      <div class="info-card"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.75rem;">Bahan 02</p><h3>Katun GOTS</h3><p>Katun bersertifikat organik bebas bahan kimia berbahaya. Lembut, bernapas, dan cocok untuk kulit sensitif.</p></div>
+      <div class="info-card"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.75rem;">Bahan 03</p><h3>Wol Merino</h3><p>Sumber dari peternakan yang menerapkan prinsip kesejahteraan hewan. Hangat di dingin, sejuk di panas.</p></div>
+      <div class="info-card"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.75rem;">Bahan 04</p><h3>Tenun Tradisional</h3><p>Dikerjakan oleh pengrajin lokal menggunakan teknik yang diwariskan turun-temurun. Setiap helai adalah karya seni.</p></div>
+      <div class="info-card"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.75rem;">Bahan 05</p><h3>Lyocell (TENCEL™)</h3><p>Serat kayu eucalyptus diproduksi dalam siklus tertutup. Sangat lembut, biodegradable, dan ramah lingkungan.</p></div>
+      <div class="info-card"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.75rem;">Bahan 06</p><h3>Pewarna Alami</h3><p>Kami mengutamakan pewarna dari ekstrak tumbuhan dan mineral alami. Tidak ada bahan kimia sintetis dalam proses kami.</p></div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: PRESS ════════════ -->
+<div id="page-press" class="page">
+  <div class="page-header"><p class="eyebrow">Brand</p><h1>Press & <em>Coverage</em></h1><p>Apa yang dikatakan media dan komunitas tentang touch.</p></div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div class="press-grid">
+      <div class="press-card"><p class="press-pub">Vogue Indonesia</p><p class="press-quote">"touch menghadirkan gaya minimalis yang terasa personal dan autentik — jauh dari estetika yang sekadar mengikuti tren."</p><p class="press-date">Maret 2025</p></div>
+      <div class="press-card"><p class="press-pub">Harper's Bazaar ID</p><p class="press-quote">"Koleksi Linen Series dari touch adalah salah satu penawaran terbaik dalam kategori slow fashion Indonesia tahun ini."</p><p class="press-date">Februari 2025</p></div>
+      <div class="press-card"><p class="press-pub">Lifestyle Asia</p><p class="press-quote">"Brand lokal yang memahami bahwa kemewahan sejati terletak pada kenyamanan dan kesederhanaan."</p><p class="press-date">Januari 2025</p></div>
+      <div class="press-card"><p class="press-pub">Kompas Lifestyle</p><p class="press-quote">"touch membuktikan bahwa brand fashion lokal bisa bersaing secara estetika dan kualitas dengan brand internasional."</p><p class="press-date">Desember 2024</p></div>
+    </div>
+    <div style="text-align:center;margin-top:4rem;"><p style="font-size:.82rem;color:var(--gray-light);margin-bottom:1.5rem;">Untuk kerja sama media, hubungi kami di</p><a href="mailto:press@touchbrand.id" class="btn-primary">press@touchbrand.id</a></div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: SIZE GUIDE ════════════ -->
+<div id="page-size-guide" class="page">
+  <div class="page-header"><p class="eyebrow">Support</p><h1>Size <em>Guide</em></h1><p>Temukan ukuran yang pas untukmu. Semua pengukuran dalam sentimeter.</p></div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div style="max-width:800px;margin:0 auto;">
+      <p class="section-label" style="text-align:left;margin-bottom:1.5rem;">Tops &amp; Shirts</p>
+      <table class="size-table">
+        <thead><tr><th>Size</th><th>Lingkar Dada</th><th>Lingkar Pinggang</th><th>Panjang Baju</th><th>Lebar Bahu</th></tr></thead>
+        <tbody>
+          <tr><td>XS</td><td>80–84</td><td>62–66</td><td>60</td><td>36</td></tr>
+          <tr><td>S</td><td>84–88</td><td>66–70</td><td>62</td><td>38</td></tr>
+          <tr><td>M</td><td>88–92</td><td>70–74</td><td>64</td><td>40</td></tr>
+          <tr><td>L</td><td>92–96</td><td>74–78</td><td>66</td><td>42</td></tr>
+          <tr><td>XL</td><td>96–102</td><td>78–84</td><td>68</td><td>44</td></tr>
+        </tbody>
+      </table>
+      <p class="section-label" style="text-align:left;margin-bottom:1.5rem;margin-top:3rem;">Bottoms &amp; Skirts</p>
+      <table class="size-table">
+        <thead><tr><th>Size</th><th>Lingkar Pinggang</th><th>Lingkar Pinggul</th><th>Panjang</th></tr></thead>
+        <tbody>
+          <tr><td>XS</td><td>60–64</td><td>86–90</td><td>90</td></tr>
+          <tr><td>S</td><td>64–68</td><td>90–94</td><td>92</td></tr>
+          <tr><td>M</td><td>68–72</td><td>94–98</td><td>94</td></tr>
+          <tr><td>L</td><td>72–76</td><td>98–102</td><td>96</td></tr>
+          <tr><td>XL</td><td>76–82</td><td>102–108</td><td>98</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:2.5rem;padding:1.5rem 2rem;background:var(--sky);border-left:2px solid var(--sky-mid);">
+        <p style="font-size:.84rem;color:var(--gray-light);line-height:1.8;"><strong style="color:var(--gray-text);">Tips pengukuran:</strong> Ukur pada bagian terlebar dengan pita ukur yang rata. Jika ukuranmu berada di antara dua size, pilih size yang lebih besar untuk kenyamanan optimal.</p>
+      </div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: SHIPPING ════════════ -->
+<div id="page-shipping" class="page">
+  <div class="page-header"><p class="eyebrow">Support</p><h1>Shipping & <em>Returns</em></h1></div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div style="max-width:720px;margin:0 auto;">
+      <p class="section-label" style="text-align:left;margin-bottom:1rem;">Pengiriman</p>
+      <div class="faq-item open"><button class="faq-q" onclick="toggleFaq(this)">Berapa lama waktu pengiriman? <span class="faq-icon">+</span></button><div class="faq-a">Pengiriman reguler membutuhkan waktu 3–5 hari kerja untuk seluruh wilayah Indonesia. Ekspres tersedia dengan estimasi 1–2 hari kerja untuk Pulau Jawa.</div></div>
+      <div class="faq-item"><button class="faq-q" onclick="toggleFaq(this)">Berapa ongkos kirim? <span class="faq-icon">+</span></button><div class="faq-a">Gratis ongkos kirim untuk pembelian di atas Rp 500.000. Di bawah nominal tersebut, ongkos kirim mulai dari Rp 15.000 untuk area Jawa.</div></div>
+      <div class="faq-item"><button class="faq-q" onclick="toggleFaq(this)">Apakah ada pengiriman internasional? <span class="faq-icon">+</span></button><div class="faq-a">Saat ini kami belum melayani pengiriman internasional. Kami berencana membuka layanan ini pada akhir 2025.</div></div>
+      <p class="section-label" style="text-align:left;margin-bottom:1rem;margin-top:3rem;">Pengembalian & Penukaran</p>
+      <div class="faq-item"><button class="faq-q" onclick="toggleFaq(this)">Bagaimana cara melakukan pengembalian? <span class="faq-icon">+</span></button><div class="faq-a">Produk dapat dikembalikan dalam 14 hari sejak diterima, selama masih dalam kondisi asli (belum dicuci, belum dipakai, tag masih terpasang). Hubungi kami melalui halaman Kontak untuk memulai proses pengembalian.</div></div>
+      <div class="faq-item"><button class="faq-q" onclick="toggleFaq(this)">Apakah ongkos kirim pengembalian ditanggung touch? <span class="faq-icon">+</span></button><div class="faq-a">Untuk pengembalian karena produk cacat atau kesalahan dari pihak kami, ongkos kirim akan kami tanggung. Untuk alasan lain, ongkos kirim ditanggung pembeli.</div></div>
+      <div class="faq-item"><button class="faq-q" onclick="toggleFaq(this)">Berapa lama proses refund? <span class="faq-icon">+</span></button><div class="faq-a">Setelah produk kami terima dan diverifikasi, refund akan diproses dalam 5–7 hari kerja ke metode pembayaran asalmu.</div></div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: CARE ════════════ -->
+<div id="page-care" class="page">
+  <div class="page-header"><p class="eyebrow">Support</p><h1>Care <em>Instructions</em></h1><p>Rawat produkmu dengan benar agar ia menemanimu lebih lama.</p></div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div class="info-grid">
+      <div class="info-card"><h3>Linen</h3><p>Cuci dengan tangan atau mesin mode gentle dengan air dingin (maks 30°C). Hindari pemutih. Setrika saat masih sedikit lembap.</p></div>
+      <div class="info-card"><h3>Rajutan & Knit</h3><p>Cuci tangan dengan detergen lembut. Jangan diperas — bentangkan di atas handuk datar untuk dikeringkan. Simpan dilipat, bukan digantung.</p></div>
+      <div class="info-card"><h3>Woven / Tenun</h3><p>Dry clean direkomendasikan. Jika dicuci sendiri, gunakan air dingin dan detergen netral. Jemur terbalik di tempat teduh.</p></div>
+      <div class="info-card"><h3>Penyimpanan</h3><p>Simpan di tempat yang bersih, kering, dan terhindar dari paparan sinar matahari langsung. Gunakan hanger kayu atau bambu.</p></div>
+      <div class="info-card"><h3>Noda</h3><p>Tangani noda segera — tepuk perlahan dengan kain bersih. Untuk noda membandel, rendam dalam air dingin dengan sedikit cuka putih.</p></div>
+      <div class="info-card"><h3>Aroma Segar</h3><p>Tambahkan kayu cedar atau lavender sachet ke dalam lemari untuk menjaga pakaian tetap segar secara alami.</p></div>
+    </div>
+  </section>
+  <section style="background:var(--sky);padding:4rem 2rem;text-align:center;">
+    <p style="font-family:'Cormorant Garamond',serif;font-size:1.5rem;font-style:italic;color:var(--gray-text);max-width:500px;margin:0 auto;">"Pakaian yang dirawat dengan baik adalah bentuk penghormatan terhadap kerja keras yang ada di baliknya."</p>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ════════════ PAGE: CONTACT ════════════ -->
+<div id="page-contact" class="page">
+  <div class="page-header"><p class="eyebrow">Support</p><h1>Get in <em>Touch</em></h1><p>Kami senang mendengar dari kamu. Biasanya kami membalas dalam 1–2 hari kerja.</p></div>
+  <section style="background:var(--white);padding:5rem 2rem;">
+    <div class="contact-cols" style="max-width:960px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:5rem;align-items:start;">
+      <div>
+        <div class="form-group"><label>Nama Lengkap</label><input type="text" placeholder="Namamu"/></div>
+        <div class="form-group"><label>Email</label><input type="email" placeholder="email@kamu.com"/></div>
+        <div class="form-group"><label>Topik</label><select><option>Pertanyaan Produk</option><option>Pesanan & Pengiriman</option><option>Pengembalian</option><option>Kerja Sama</option><option>Press & Media</option><option>Lainnya</option></select></div>
+        <div class="form-group"><label>Pesan</label><textarea placeholder="Tuliskan pesanmu di sini..."></textarea></div>
+        <button class="btn-primary" onclick="toast('Pesan terkirim! Kami akan segera membalas.')">Kirim Pesan</button>
+      </div>
+      <div style="padding-top:1rem;">
+        <p style="font-family:'Cormorant Garamond',serif;font-size:1.3rem;font-weight:300;color:var(--gray-text);margin-bottom:2rem;">Info Kontak</p>
+        <div style="margin-bottom:2rem;"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.5rem;">Email</p><p style="font-size:.9rem;color:var(--gray-text);">touchvid.gmail.com</p></div>
+        <div style="margin-bottom:2rem;"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.5rem;">Studio</p><p style="font-size:.9rem;color:var(--gray-text);line-height:1.7;">Jl. Fatmawati. 24<br/>Kota Bengkulu, Bengkulu 38223</p></div>
+        <div style="margin-bottom:2rem;"><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.5rem;">Jam Operasional</p><p style="font-size:.9rem;color:var(--gray-text);line-height:1.7;">Senin – Jumat<br/>09.00 – 17.00 WIB</p></div>
+        <div><p style="font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gray-light);margin-bottom:.75rem;">Ikuti Kami</p><div style="display:flex;gap:1.5rem;"><a href="#" style="font-size:.8rem;color:var(--gray-light);text-decoration:none;">Instagram</a><a href="#" style="font-size:.8rem;color:var(--gray-light);text-decoration:none;">TikTok</a><a href="#" style="font-size:.8rem;color:var(--gray-light);text-decoration:none;">Pinterest</a></div></div>
+      </div>
+    </div>
+  </section>
+  <div class="shared-footer-slot"></div>
+</div>
+
+<!-- ─── Toast ─── -->
+<div id="toast"></div>
+
+<!-- ─── Shared Footer Template ─── -->
+<template id="footer-tpl">
+  <footer>
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div><div class="footer-logo">touch</div><p class="footer-tagline">softness in every thread.</p></div>
+        <div class="footer-links-col"><h4> <span data-i18n="nav.shop">Shop</span> </h4><ul><li><a onclick="go('new-arrivals')">New Arrivals</a></li><li><a onclick="go('collections')"> <span data-i18n="nav.collections">Collections</span> </a></li><li><a onclick="go('sale')">Sale</a></li><li><a onclick="go('lookbook')">Lookbook</a></li></ul></div>
+        <div class="footer-links-col"><h4>Brand</h4><ul><li><a onclick="go('our-story')"><span data-i18n="hero.story">Our Story</span></a></li><li><a onclick="go('sustainability')">Sustainability</a></li><li><a onclick="go('materials')">Materials</a></li><li><a onclick="go('press')">Press</a></li></ul></div>
+        <div class="footer-links-col"><h4>Support</h4><ul><li><a onclick="go('size-guide')">Size Guide</a></li><li><a onclick="go('shipping')">Shipping &amp; Returns</a></li><li><a onclick="go('care')">Care Instructions</a></li><li><a onclick="go('contact')">Contact</a></li></ul></div>
+      </div>
+      <div class="footer-bottom"><p class="footer-copy">© 2025 touch. All rights reserved.</p><div class="social-links"><a href="https://www.instagram.com/faihuai1/" target="_blank">Instagram</a><a href="https://www.tiktok.com/https://www.tiktok.com/" target="_blank">TikTok</a><a href="https://id.pinterest.com/" target="_blank">Pinterest</a></div></div>
+    </div>
+  </footer>
+</template>
+
+<script>
+  // Inject shared footers
+  document.querySelectorAll('.shared-footer-slot').forEach(slot => {
+    slot.replaceWith(document.getElementById('footer-tpl').content.cloneNode(true));
+  });
+
+  const PAGES = ['home','new-arrivals','collections','sale','lookbook','our-story','sustainability','materials','press','size-guide','shipping','care','contact'];
+
+  function go(page) {
+    PAGES.forEach(id => {
+      const el = document.getElementById('page-' + id);
+      if (el) el.classList.remove('active');
+    });
+    const target = document.getElementById('page-' + page);
+    if (target) { target.classList.add('active'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  }
+
+  // Navbar scroll
+  const nav = document.getElementById('navbar');
+  window.addEventListener('scroll', () => nav.classList.toggle('scrolled', window.scrollY > 20));
+
+  // FAQ accordion
+  function toggleFaq(btn) { btn.parentElement.classList.toggle('open'); }
+
+  // Toast
+  let toastT;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  // Scroll animations
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.style.animationPlayState = 'running'; obs.unobserve(e.target); }});
+  }, { threshold: 0.1 });
+
+  document.querySelectorAll('.card, .info-card, .pillar-card, .look-item, .press-card, .mat-item').forEach(el => {
+    el.style.animation = 'fadeUp .6s ease both';
+    el.style.animationPlayState = 'paused';
+    obs.observe(el);
+  });
+</script>
+
+
+
+
+<script>
+const translations = {
+  en: {
+    searchPlaceholder: "Search...",
+    nav: {
+      shop: "Shop",
+      collections: "Collections",
+      about: "About"
+    },
+    hero: {
+      eyebrow: "New Collection — Summer 2025",
+      explore: "Explore Collection",
+      story: "Our Story"
+    },
+    featured: {
+      label: "Featured Collection"
+    },
+    philosophy: {
+      label: "Our Philosophy"
+    },
+    why: {
+      label: "Why touch"
+    }
+  },
+
+  id: {
+    searchPlaceholder: "Cari...",
+    nav: {
+      shop: "Belanja",
+      collections: "Koleksi",
+      about: "Tentang"
+    },
+    hero: {
+      eyebrow: "Koleksi Baru — Musim Panas 2025",
+      explore: "Jelajahi Koleksi",
+      story: "Cerita Kami"
+    },
+    featured: {
+      label: "Koleksi Unggulan"
+    },
+    philosophy: {
+      label: "Filosofi Kami"
+    },
+    why: {
+      label: "Mengapa touch"
+    }
+  },
+
+  fr: {
+    searchPlaceholder: "Recherche...",
+    nav: {
+      shop: "Boutique",
+      collections: "Collections",
+      about: "À propos"
+    },
+    hero: {
+      eyebrow: "Nouvelle Collection — Été 2025",
+      explore: "Explorer la collection",
+      story: "Notre histoire"
+    },
+    featured: {
+      label: "Collection Vedette"
+    },
+    philosophy: {
+      label: "Notre Philosophie"
+    },
+    why: {
+      label: "Pourquoi touch"
+    }
+  },
+
+  es: {
+    searchPlaceholder: "Buscar...",
+    nav: {
+      shop: "Tienda",
+      collections: "Colecciones",
+      about: "Acerca de"
+    },
+    hero: {
+      eyebrow: "Nueva Colección — Verano 2025",
+      explore: "Explorar colección",
+      story: "Nuestra historia"
+    },
+    featured: {
+      label: "Colección Destacada"
+    },
+    philosophy: {
+      label: "Nuestra Filosofía"
+    },
+    why: {
+      label: "Por qué touch"
+    }
+  },
+
+  de: {
+    searchPlaceholder: "Suchen...",
+    nav: {
+      shop: "Shop",
+      collections: "Kollektionen",
+      about: "Über uns"
+    },
+    hero: {
+      eyebrow: "Neue Kollektion — Sommer 2025",
+      explore: "Kollektion entdecken",
+      story: "Unsere Geschichte"
+    },
+    featured: {
+      label: "Empfohlene Kollektion"
+    },
+    philosophy: {
+      label: "Unsere Philosophie"
+    },
+    why: {
+      label: "Warum touch"
+    }
+  },
+
+  zh: {
+    searchPlaceholder: "搜索...",
+    nav: {
+      shop: "商店",
+      collections: "系列",
+      about: "关于"
+    },
+    hero: {
+      eyebrow: "2025 夏季新品系列",
+      explore: "探索系列",
+      story: "我们的故事"
+    },
+    featured: {
+      label: "精选系列"
+    },
+    philosophy: {
+      label: "我们的理念"
+    },
+    why: {
+      label: "为什么选择 touch"
+    }
+  },
+
+  ja: {
+    searchPlaceholder: "検索...",
+    nav: {
+      shop: "ショップ",
+      collections: "コレクション",
+      about: "私たちについて"
+    },
+    hero: {
+      eyebrow: "2025年 夏コレクション",
+      explore: "コレクションを見る",
+      story: "私たちの物語"
+    },
+    featured: {
+      label: "注目コレクション"
+    },
+    philosophy: {
+      label: "私たちの哲学"
+    },
+    why: {
+      label: "touch を選ぶ理由"
+    }
+  },
+
+  ko: {
+    searchPlaceholder: "검색...",
+    nav: {
+      shop: "쇼핑",
+      collections: "컬렉션",
+      about: "소개"
+    },
+    hero: {
+      eyebrow: "2025 여름 신상품",
+      explore: "컬렉션 보기",
+      story: "우리 이야기"
+    },
+    featured: {
+      label: "추천 컬렉션"
+    },
+    philosophy: {
+      label: "우리의 철학"
+    },
+    why: {
+      label: "왜 touch인가"
+    }
+  },
+
+  ar: {
+    searchPlaceholder: "بحث...",
+    nav: {
+      shop: "المتجر",
+      collections: "المجموعات",
+      about: "من نحن"
+    },
+    hero: {
+      eyebrow: "المجموعة الجديدة — صيف 2025",
+      explore: "استكشف المجموعة",
+      story: "قصتنا"
+    },
+    featured: {
+      label: "المجموعة المميزة"
+    },
+    philosophy: {
+      label: "فلسفتنا"
+    },
+    why: {
+      label: "لماذا touch"
+    }
+  },
+
+  pt: {
+    searchPlaceholder: "Pesquisar...",
+    nav: {
+      shop: "Loja",
+      collections: "Coleções",
+      about: "Sobre"
+    },
+    hero: {
+      eyebrow: "Nova Coleção — Verão 2025",
+      explore: "Explorar coleção",
+      story: "Nossa história"
+    },
+    featured: {
+      label: "Coleção em destaque"
+    },
+    philosophy: {
+      label: "Nossa Filosofia"
+    },
+    why: {
+      label: "Por que touch"
+    }
+  }
+};
+
+function getNestedValue(obj, path) {
+  return path.split('.').reduce((acc, part) => acc && acc[part], obj);
+}
+
+function applyLanguage(lang) {
+  const currentLang = translations[lang] ? lang : 'en';
+
+  localStorage.setItem('touch-language', currentLang);
+
+  document.documentElement.lang = currentLang;
+  document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+
+    const translated =
+      getNestedValue(translations[currentLang], key) ||
+      getNestedValue(translations.en, key);
+
+    if (translated) {
+      el.innerHTML = translated;
+    }
+  });
+
+  const searchInput = document.getElementById('searchInput');
+  if (searchInput) {
+    searchInput.placeholder =
+      translations[currentLang].searchPlaceholder ||
+      translations.en.searchPlaceholder;
+  }
+
+  const switcher = document.getElementById('languageSwitcher');
+  if (switcher) {
+    switcher.value = currentLang;
+  }
+}
+
+
+function toggleSearch() {
+  const input = document.getElementById('searchInput');
+
+  if (!input) return;
+
+  const isOpen = input.classList.contains('active');
+
+  if (!isOpen) {
+    input.classList.add('active');
+    input.style.width = '180px';
+    input.style.opacity = '1';
+    input.style.pointerEvents = 'auto';
+    input.focus();
+  } else {
+    if (input.value.trim()) {
+      
+performSearch();
+
+        const input = document.getElementById('searchInput');
+
+        if (input && !input.value.trim()) {
+          input.classList.remove('active');
+          input.style.width = '0';
+          input.style.opacity = '0';
+          input.style.pointerEvents = 'none';
+        }
+
+    } else {
+      input.classList.remove('active');
+      input.style.width = '0';
+      input.style.opacity = '0';
+      input.style.pointerEvents = 'none';
+    }
+  }
+}
+
+function performSearch() {
+
+  const input = document.getElementById('searchInput');
+  if (!input) return;
+
+  const query = input.value.toLowerCase().trim();
+
+  if (!query) {
+    toast('Please enter a keyword');
+    return;
+  }
+
+  let found = false;
+
+  document.querySelectorAll('.searchable-item').forEach(item => {
+    const searchableText = item.dataset.search.toLowerCase();
+
+    if (searchableText.includes(query)) {
+      item.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center'
+      });
+
+      item.style.transition = '0.3s';
+      item.style.boxShadow = '0 0 0 3px rgba(122,155,170,.4)';
+
+      setTimeout(() => {
+        item.style.boxShadow = '';
+      }, 2000);
+
+      found = true;
+    }
+  });
+
+  if (!found) {
+    toast('No matching products found');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const savedLang = localStorage.getItem('touch-language') || 'en';
+
+  applyLanguage(savedLang);
+
+  const switcher = document.getElementById('languageSwitcher');
+
+  if (switcher) {
+    switcher.addEventListener('change', (e) => {
+      applyLanguage(e.target.value);
+    });
+  }
+
+  const searchInput = document.getElementById('searchInput');
+
+  if (searchInput) {
+    searchInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        
+performSearch();
+
+        const input = document.getElementById('searchInput');
+
+        if (input && !input.value.trim()) {
+          input.classList.remove('active');
+          input.style.width = '0';
+          input.style.opacity = '0';
+          input.style.pointerEvents = 'none';
+        }
+
+      }
+    });
+  }
+});
+</script>
+
+</body>
+</html>
